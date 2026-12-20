@@ -1,48 +1,90 @@
 extends Node2D
 
 const ACTOR_SCRIPT = preload("res://scripts/actor.gd")
+const SAVE_PATH = "user://herogame_save.cfg"
+const MAX_WAVES = 5
+const MAX_STAGES = 10
 
 var castle_health: float = 100.0
 var energy: float = 60.0
 var max_energy: float = 100.0
-var enemy_clock: float = 1.5
 var elapsed: float = 0.0
 var game_over: bool = false
 var is_paused: bool = false
+var battle_started: bool = false
 var hero_actor: BattleActor
+var hero_class: String = "archer"
+var current_stage: int = 1
+var wave_index: int = 0
+var enemies_to_spawn: int = 0
+var spawn_clock: float = 0.0
+var wave_clear_clock: float = -1.0
+var hero_respawn_clock: float = -1.0
+var spell_cooldown: float = 0.0
+var gold: int = 0
+var experience: int = 0
+var kills: int = 0
 
 var hud: Control
 var castle_label: Label
 var hero_label: Label
 var energy_label: Label
 var wave_label: Label
+var gold_label: Label
 var message_label: Label
-var summon_button: Button
+var spell_button: Button
 var pause_button: Button
+var start_overlay: ColorRect
 var pause_overlay: ColorRect
+var class_label: Label
 
 func _ready() -> void:
+	_load_save()
 	add_to_group("battle_controller")
 	_build_hud()
-	_spawn_actor("friendly", "hero", 245.0)
-	_spawn_enemy()
 	_update_hud()
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	if game_over or is_paused:
+	if not battle_started or game_over or is_paused:
 		return
 	elapsed += delta
 	energy = minf(max_energy, energy + 2.0 * delta)
-	enemy_clock -= delta
-	if enemy_clock <= 0.0:
-		enemy_clock = maxf(1.25, 3.2 - elapsed * 0.012)
-		_spawn_enemy()
+	spell_cooldown = maxf(0.0, spell_cooldown - delta)
+
+	if enemies_to_spawn > 0:
+		spawn_clock -= delta
+		if spawn_clock <= 0.0:
+			_spawn_wave_enemy()
+			enemies_to_spawn -= 1
+			spawn_clock = maxf(0.65, 1.35 - float(current_stage) * 0.035)
+
+	if enemies_to_spawn == 0 and get_tree().get_nodes_in_group("enemies").is_empty():
+		if wave_clear_clock < 0.0:
+			wave_clear_clock = 2.5
+			message_label.text = "WAVE %d CLEARED!" % wave_index
+			message_label.visible = true
+		else:
+			wave_clear_clock -= delta
+			if wave_clear_clock <= 0.0:
+				wave_clear_clock = -1.0
+				if wave_index >= MAX_WAVES:
+					_finish_victory()
+				else:
+					_begin_wave(wave_index + 1)
+
+	if hero_respawn_clock >= 0.0:
+		hero_respawn_clock -= delta
+		if hero_respawn_clock <= 0.0:
+			_spawn_actor("friendly", "hero", 245.0, hero_class)
+			message_label.visible = false
+			hero_respawn_clock = -1.0
+
 	_update_hud()
 	queue_redraw()
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1280, 720), Color("#111d32"))
+	draw_rect(Rect2(0, 0, 1280, 720), Color("#101b2d"))
 	draw_rect(Rect2(0, 0, 1280, 420), Color("#172943"))
 	for i in range(8):
 		draw_circle(Vector2(100 + i * 165, 100 + (i % 3) * 55), 2.0, Color("#526780"))
@@ -54,9 +96,58 @@ func _draw() -> void:
 	draw_rect(Rect2(88, 470, 25, 25), Color("#34465d"))
 	draw_string(ThemeDB.fallback_font, Vector2(32, 390), "CASTLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 
-func _spawn_actor(actor_team: String, actor_role: String, x_position: float) -> BattleActor:
+func _load_save() -> void:
+	var config := ConfigFile.new()
+	if config.load(SAVE_PATH) == OK:
+		gold = int(config.get_value("profile", "gold", 0))
+		experience = int(config.get_value("profile", "xp", 0))
+		current_stage = int(config.get_value("campaign", "unlocked_stage", 1))
+	current_stage = clampi(current_stage, 1, MAX_STAGES)
+
+func _save_progress() -> void:
+	var config := ConfigFile.new()
+	config.set_value("profile", "gold", gold)
+	config.set_value("profile", "xp", experience)
+	config.set_value("campaign", "unlocked_stage", current_stage)
+	config.save(SAVE_PATH)
+
+func _start_battle() -> void:
+	if battle_started:
+		return
+	battle_started = true
+	start_overlay.visible = false
+	_spawn_actor("friendly", "hero", 245.0, hero_class)
+	_begin_wave(1)
+	_update_hud()
+
+func _select_hero(hero_name: String) -> void:
+	hero_class = hero_name
+	class_label.text = "Selected Hero: " + hero_name.capitalize()
+	_update_class_buttons()
+
+func _begin_wave(number: int) -> void:
+	wave_index = number
+	if wave_index == MAX_WAVES:
+		enemies_to_spawn = 1
+	else:
+		enemies_to_spawn = 2 + wave_index + int(current_stage / 3)
+	spawn_clock = 0.35
+	message_label.visible = false
+	_update_hud()
+
+func _spawn_wave_enemy() -> void:
+	var variant := "grunt"
+	if wave_index == MAX_WAVES:
+		variant = "boss"
+	elif wave_index >= 3 and kills % 3 == 0:
+		variant = "ranger"
+	elif wave_index >= 2 and kills % 2 == 0:
+		variant = "brute"
+	_spawn_actor("enemy", "enemy", randf_range(1180.0, 1240.0), variant)
+
+func _spawn_actor(actor_team: String, actor_role: String, x_position: float, variant: String = "") -> BattleActor:
 	var actor := ACTOR_SCRIPT.new() as BattleActor
-	actor.setup(actor_team, actor_role)
+	actor.setup(actor_team, actor_role, variant)
 	actor.position = Vector2(x_position, 555.0)
 	actor.died.connect(_on_actor_died)
 	add_child(actor)
@@ -64,14 +155,18 @@ func _spawn_actor(actor_team: String, actor_role: String, x_position: float) -> 
 		hero_actor = actor
 	return actor
 
-func _spawn_enemy() -> void:
-	if game_over:
-		return
-	_spawn_actor("enemy", "enemy", randf_range(1180.0, 1240.0))
-
-func _on_actor_died(team: String) -> void:
+func _on_actor_died(team: String, role: String) -> void:
 	if team == "enemy":
+		kills += 1
 		energy = minf(max_energy, energy + 2.0)
+		gold += 8
+		experience += 10
+		_save_progress()
+	elif role == "hero":
+		hero_actor = null
+		hero_respawn_clock = 4.0
+		message_label.text = "HERO DOWN  •  Returning in 4 seconds"
+		message_label.visible = true
 	_update_hud()
 
 func damage_castle(amount: float) -> void:
@@ -79,28 +174,82 @@ func damage_castle(amount: float) -> void:
 		return
 	castle_health = maxf(0.0, castle_health - amount)
 	if castle_health <= 0.0:
-		game_over = true
-		message_label.text = "CASTLE FALLEN  •  Tap Restart"
-		message_label.visible = true
-		summon_button.disabled = true
-		pause_button.disabled = true
+		_finish_defeat()
 	_update_hud()
 
-func _summon_minion() -> void:
-	if game_over or is_paused:
+func _summon_unit(unit_type: String, cost: float) -> void:
+	if game_over or is_paused or not battle_started:
 		return
-	const SUMMON_COST := 25.0
-	if energy < SUMMON_COST:
+	if energy < cost:
 		message_label.text = "Not enough energy!"
 		message_label.visible = true
 		return
-	energy -= SUMMON_COST
-	_spawn_actor("friendly", "minion", randf_range(175.0, 250.0))
+	energy -= cost
+	_spawn_actor("friendly", unit_type, randf_range(175.0, 250.0))
 	message_label.visible = false
 	_update_hud()
 
+func _cast_spell() -> void:
+	if game_over or is_paused or not battle_started or spell_cooldown > 0.0:
+		return
+	const SPELL_COST := 30.0
+	if energy < SPELL_COST:
+		message_label.text = "Need 30 energy for your skill!"
+		message_label.visible = true
+		return
+	energy -= SPELL_COST
+	spell_cooldown = 9.0
+	var damage := 45.0
+	var radius := 360.0
+	match hero_class:
+		"wizard":
+			damage = 72.0
+			radius = 430.0
+		"knight":
+			damage = 58.0
+			radius = 230.0
+		"archer":
+			damage = 52.0
+			radius = 380.0
+	var center := hero_actor.global_position if is_instance_valid(hero_actor) else Vector2(245.0, 555.0)
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(enemy) and center.distance_to(enemy.global_position) <= radius:
+			enemy.take_damage(damage)
+	message_label.text = hero_class.to_upper() + " SPECIAL ATTACK!"
+	message_label.visible = true
+	_update_hud()
+
+func _finish_victory() -> void:
+	game_over = true
+	var stars := 1
+	if castle_health >= 50.0:
+		stars = 2
+	if castle_health >= 80.0:
+		stars = 3
+	gold += 100 + current_stage * 10
+	experience += 150
+	if current_stage < MAX_STAGES:
+		current_stage += 1
+	_save_progress()
+	message_label.text = "VICTORY!  %d STARS  •  +%d GOLD" % [stars, 100 + (current_stage - 1) * 10]
+	message_label.visible = true
+	_disable_battle_buttons()
+
+func _finish_defeat() -> void:
+	game_over = true
+	message_label.text = "CASTLE FALLEN  •  TRY AGAIN"
+	message_label.visible = true
+	_disable_battle_buttons()
+
+func _disable_battle_buttons() -> void:
+	for node in hud.get_children():
+		if node is Button and node != null:
+			node.disabled = true
+	if is_instance_valid(pause_button):
+		pause_button.disabled = true
+
 func _toggle_pause() -> void:
-	if game_over:
+	if game_over or not battle_started:
 		return
 	is_paused = not is_paused
 	get_tree().paused = is_paused
@@ -117,13 +266,14 @@ func _build_hud() -> void:
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
 
-	castle_label = _make_label("Castle: 100%", Vector2(24, 18), 25)
-	hero_label = _make_label("Hero: 150 HP", Vector2(24, 52), 20)
-	energy_label = _make_label("Energy: 60 / 100", Vector2(24, 82), 20)
-	wave_label = _make_label("DEFEND THE CASTLE", Vector2(470, 20), 26)
-	wave_label.size = Vector2(360, 40)
-	message_label = _make_label("", Vector2(420, 300), 30)
-	message_label.size = Vector2(440, 60)
+	castle_label = _make_label("Castle: 100%", Vector2(24, 16), 23)
+	hero_label = _make_label("Hero: Ready", Vector2(24, 48), 19)
+	energy_label = _make_label("Energy: 60 / 100", Vector2(24, 76), 19)
+	gold_label = _make_label("Gold: %d" % gold, Vector2(24, 104), 18)
+	wave_label = _make_label("STAGE %d  •  WAVE 0/%d" % [current_stage, MAX_WAVES], Vector2(450, 18), 25)
+	wave_label.size = Vector2(420, 42)
+	message_label = _make_label("", Vector2(350, 285), 27)
+	message_label.size = Vector2(580, 70)
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.visible = false
 
@@ -136,21 +286,59 @@ func _build_hud() -> void:
 	right_button.button_up.connect(func(): Input.action_release("move_right"))
 	right_button.mouse_exited.connect(func(): Input.action_release("move_right"))
 
-	summon_button = _make_button("SUMMON  •  25", Vector2(-210, -112), Vector2(180, 76), Control.PRESET_BOTTOM_RIGHT)
-	summon_button.pressed.connect(_summon_minion)
-	var restart_button := _make_button("RESTART", Vector2(-210, -202), Vector2(180, 58), Control.PRESET_BOTTOM_RIGHT)
-	restart_button.pressed.connect(_restart)
-	pause_button = _make_button("PAUSE", Vector2(-150, 22), Vector2(126, 54), Control.PRESET_TOP_RIGHT)
+	var guard_button := _make_button("GUARD  •  25", Vector2(-390, -112), Vector2(116, 72), Control.PRESET_BOTTOM_RIGHT)
+	guard_button.pressed.connect(func(): _summon_unit("guard", 25.0))
+	var archer_button := _make_button("ARCHER  •  35", Vector2(-265, -112), Vector2(124, 72), Control.PRESET_BOTTOM_RIGHT)
+	archer_button.pressed.connect(func(): _summon_unit("ranged", 35.0))
+	var mage_button := _make_button("MAGE  •  40", Vector2(-132, -112), Vector2(124, 72), Control.PRESET_BOTTOM_RIGHT)
+	mage_button.pressed.connect(func(): _summon_unit("support", 40.0))
+	spell_button = _make_button("SPECIAL  •  30", Vector2(-132, -194), Vector2(124, 66), Control.PRESET_BOTTOM_RIGHT)
+	spell_button.pressed.connect(_cast_spell)
+	pause_button = _make_button("PAUSE", Vector2(-145, 18), Vector2(120, 52), Control.PRESET_TOP_RIGHT)
 	pause_button.pressed.connect(_toggle_pause)
+	var restart_button := _make_button("RESTART", Vector2(-275, 18), Vector2(120, 52), Control.PRESET_TOP_RIGHT)
+	restart_button.pressed.connect(_restart)
+
+	start_overlay = ColorRect.new()
+	start_overlay.color = Color(0.025, 0.05, 0.09, 0.96)
+	start_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud.add_child(start_overlay)
+
+	var title := Label.new()
+	title.text = "HERO GAME"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 48)
+	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	title.position = Vector2(-250, -210)
+	title.size = Vector2(500, 70)
+	start_overlay.add_child(title)
+
+	class_label = Label.new()
+	class_label.text = "Selected Hero: Archer"
+	class_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	class_label.add_theme_font_size_override("font_size", 26)
+	class_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	class_label.position = Vector2(-250, -125)
+	class_label.size = Vector2(500, 50)
+	start_overlay.add_child(class_label)
+
+	var archer_select := _make_overlay_button("ARCHER  •  RANGED", Vector2(-430, -45), Vector2(270, 72), start_overlay)
+	archer_select.pressed.connect(func(): _select_hero("archer"))
+	var wizard_select := _make_overlay_button("WIZARD  •  MAGIC", Vector2(-135, -45), Vector2(270, 72), start_overlay)
+	wizard_select.pressed.connect(func(): _select_hero("wizard"))
+	var knight_select := _make_overlay_button("KNIGHT  •  MELEE", Vector2(160, -45), Vector2(270, 72), start_overlay)
+	knight_select.pressed.connect(func(): _select_hero("knight"))
+	var start_button := _make_overlay_button("START STAGE %d" % current_stage, Vector2(-150, 70), Vector2(300, 78), start_overlay)
+	start_button.pressed.connect(_start_battle)
 
 	pause_overlay = ColorRect.new()
-	pause_overlay.color = Color(0.025, 0.05, 0.09, 0.88)
+	pause_overlay.color = Color(0.025, 0.05, 0.09, 0.92)
 	pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pause_overlay.visible = false
 	pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	hud.add_child(pause_overlay)
-
 	var pause_title := Label.new()
 	pause_title.text = "PAUSED"
 	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -159,23 +347,27 @@ func _build_hud() -> void:
 	pause_title.position = Vector2(-180, -115)
 	pause_title.size = Vector2(360, 60)
 	pause_overlay.add_child(pause_title)
-
-	var resume_button := _make_overlay_button("RESUME", Vector2(-140, -25))
+	var resume_button := _make_overlay_button("RESUME", Vector2(-140, -25), Vector2(280, 62), pause_overlay)
 	resume_button.pressed.connect(_toggle_pause)
-	var overlay_restart := _make_overlay_button("RESTART", Vector2(-140, 55))
+	var overlay_restart := _make_overlay_button("RESTART", Vector2(-140, 55), Vector2(280, 62), pause_overlay)
 	overlay_restart.pressed.connect(_restart)
 
-func _make_overlay_button(text_value: String, at: Vector2) -> Button:
+func _update_class_buttons() -> void:
+	for child in start_overlay.get_children():
+		if child is Button:
+			child.disabled = false
+
+func _make_overlay_button(text_value: String, at: Vector2, button_size: Vector2, parent: Control) -> Button:
 	var button := Button.new()
 	button.text = text_value
 	button.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	button.position = at
-	button.size = Vector2(280, 62)
-	button.add_theme_font_size_override("font_size", 24)
+	button.size = button_size
+	button.add_theme_font_size_override("font_size", 22)
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_stylebox_override("normal", _button_style(Color("#315c75")))
 	button.add_theme_stylebox_override("hover", _button_style(Color("#427d91")))
-	pause_overlay.add_child(button)
+	parent.add_child(button)
 	return button
 
 func _make_label(text_value: String, at: Vector2, font_size: int) -> Label:
@@ -193,7 +385,7 @@ func _make_button(text_value: String, offset: Vector2, button_size: Vector2, pre
 	button.set_anchors_and_offsets_preset(preset)
 	button.position = offset
 	button.size = button_size
-	button.add_theme_font_size_override("font_size", 22)
+	button.add_theme_font_size_override("font_size", 18)
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_stylebox_override("normal", _button_style(Color("#315c75")))
 	button.add_theme_stylebox_override("hover", _button_style(Color("#427d91")))
@@ -218,8 +410,13 @@ func _button_style(fill: Color) -> StyleBoxFlat:
 func _update_hud() -> void:
 	castle_label.text = "Castle: %d%%" % int(castle_health)
 	if is_instance_valid(hero_actor):
-		hero_label.text = "Hero: %d HP" % int(hero_actor.health)
+		hero_label.text = "%s: %d HP" % [hero_class.capitalize(), int(hero_actor.health)]
+	elif hero_respawn_clock >= 0.0:
+		hero_label.text = "Hero recovering..."
 	else:
-		hero_label.text = "Hero: Down"
+		hero_label.text = "Hero: Ready"
 	energy_label.text = "Energy: %d / %d" % [int(energy), int(max_energy)]
-	summon_button.disabled = energy < 25.0 or game_over or is_paused
+	gold_label.text = "Gold: %d  •  XP: %d  •  Kills: %d" % [gold, experience, kills]
+	wave_label.text = "STAGE %d  •  WAVE %d/%d" % [current_stage, wave_index, MAX_WAVES]
+	spell_button.disabled = energy < 30.0 or spell_cooldown > 0.0 or not battle_started or game_over
+	spell_button.text = "SPECIAL  •  %d" % ceili(spell_cooldown) if spell_cooldown > 0.0 else "SPECIAL  •  30"

@@ -1,54 +1,103 @@
 extends Node2D
 class_name BattleActor
 
-signal died(team: String)
+signal died(team: String, role: String)
 
 var team: String = "friendly"
-var role: String = "minion"
+var role: String = "guard"
+var variant: String = ""
 var max_health: float = 50.0
 var health: float = 50.0
 var move_speed: float = 80.0
 var attack_range: float = 58.0
 var attack_damage: float = 10.0
 var attack_interval: float = 1.0
-var attack_clock: float = 0.0
+var attack_clock: float = 0.2
 var target: Node2D
 var breached: bool = false
+var reward_given: bool = false
 
-func setup(actor_team: String, actor_role: String) -> void:
+func setup(actor_team: String, actor_role: String, actor_variant: String = "") -> void:
 	team = actor_team
 	role = actor_role
-	match role:
-		"hero":
-			max_health = 150.0
-			move_speed = 260.0
-			attack_range = 190.0
-			attack_damage = 18.0
-			attack_interval = 0.65
-		"minion":
-			max_health = 55.0
-			move_speed = 88.0
-			attack_range = 58.0
-			attack_damage = 12.0
-			attack_interval = 0.9
-		"enemy":
-			max_health = 42.0
-			move_speed = 72.0
-			attack_range = 58.0
-			attack_damage = 9.0
+	variant = actor_variant
+	if role == "hero":
+		match variant:
+			"wizard":
+				max_health = 135.0
+				move_speed = 245.0
+				attack_range = 225.0
+				attack_damage = 23.0
+				attack_interval = 0.85
+			"knight":
+				max_health = 220.0
+				move_speed = 235.0
+				attack_range = 78.0
+				attack_damage = 34.0
+				attack_interval = 0.72
+			_:
+				max_health = 155.0
+				move_speed = 260.0
+				attack_range = 270.0
+				attack_damage = 22.0
+				attack_interval = 0.78
+	elif role == "guard":
+		max_health = 95.0
+		move_speed = 92.0
+		attack_range = 62.0
+		attack_damage = 16.0
+		attack_interval = 0.85
+	elif role == "ranged":
+		max_health = 52.0
+		move_speed = 62.0
+		attack_range = 245.0
+		attack_damage = 12.0
+		attack_interval = 1.0
+	elif role == "support":
+		max_health = 62.0
+		move_speed = 58.0
+		attack_range = 205.0
+		attack_damage = 18.0
+		attack_interval = 1.2
+	elif role == "enemy":
+		match variant:
+			"brute":
+				max_health = 125.0
+				move_speed = 43.0
+				attack_range = 68.0
+				attack_damage = 17.0
+				attack_interval = 1.25
+			"ranger":
+				max_health = 58.0
+				move_speed = 48.0
+				attack_range = 205.0
+				attack_damage = 11.0
+				attack_interval = 1.05
+			"boss":
+				max_health = 560.0
+				move_speed = 36.0
+				attack_range = 105.0
+				attack_damage = 28.0
+				attack_interval = 1.0
+			_:
+			max_health = 48.0
+			move_speed = 74.0
+			attack_range = 60.0
+			attack_damage = 10.0
 			attack_interval = 1.0
 	health = max_health
-	add_to_group("heroes" if role == "hero" else ("friendlies" if team == "friendly" else "enemies"))
+	if role == "hero":
+		add_to_group("heroes")
+	elif team == "friendly":
+		add_to_group("friendlies")
+	else:
+		add_to_group("enemies")
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	if not is_inside_tree():
-		return
-
 	if role == "hero":
 		var axis := Input.get_axis("move_left", "move_right")
-		position.x += axis * move_speed * delta
-		position.x = clampf(position.x, 120.0, 1120.0)
+		position.x = clampf(position.x + axis * move_speed * delta, 120.0, 1120.0)
 		target = _nearest_in_group("enemies")
 	else:
 		if team == "friendly":
@@ -72,9 +121,8 @@ func _process(delta: float) -> void:
 
 	if role == "enemy" and position.x <= 125.0 and not breached:
 		breached = true
-		get_tree().call_group("battle_controller", "damage_castle", 10.0)
+		get_tree().call_group("battle_controller", "damage_castle", attack_damage)
 		queue_free()
-
 	queue_redraw()
 
 func _attack_target(delta: float) -> void:
@@ -90,6 +138,8 @@ func _nearest_in_group(group_name: String) -> Node2D:
 	for candidate in get_tree().get_nodes_in_group(group_name):
 		if candidate == self or not is_instance_valid(candidate):
 			continue
+		if "health" in candidate and candidate.health <= 0.0:
+			continue
 		var distance := global_position.distance_to(candidate.global_position)
 		if distance < best_distance:
 			best_distance = distance
@@ -98,28 +148,47 @@ func _nearest_in_group(group_name: String) -> Node2D:
 
 func _nearest_opponent() -> Node2D:
 	var hero := _nearest_in_group("heroes")
-	var minion := _nearest_in_group("friendlies")
-	if is_instance_valid(hero) and is_instance_valid(minion):
-		return hero if global_position.distance_to(hero.global_position) <= global_position.distance_to(minion.global_position) else minion
+	var friendly := _nearest_in_group("friendlies")
+	if is_instance_valid(hero) and is_instance_valid(friendly):
+		return hero if global_position.distance_to(hero.global_position) <= global_position.distance_to(friendly.global_position) else friendly
 	if is_instance_valid(hero):
 		return hero
-	return minion
+	return friendly
 
 func take_damage(amount: float) -> void:
-	health -= amount
 	if health <= 0.0:
-		died.emit(team)
+		return
+	health = maxf(0.0, health - amount)
+	if health <= 0.0 and not reward_given:
+		reward_given = true
+		died.emit(team, role)
 		queue_free()
 	else:
 		queue_redraw()
 
 func _draw() -> void:
 	var body_color := Color("#4aa3ff")
+	var body_width := 34.0
+	var body_height := 48.0
 	if team == "enemy":
 		body_color = Color("#e85b68")
-	elif role == "minion":
+		if variant == "brute":
+			body_color = Color("#b84b56")
+			body_width = 48.0
+			body_height = 56.0
+		elif variant == "ranger":
+			body_color = Color("#c27bdb")
+		elif variant == "boss":
+			body_color = Color("#8e355d")
+			body_width = 78.0
+			body_height = 82.0
+	elif role == "guard":
 		body_color = Color("#57d68d")
-	draw_rect(Rect2(-17, -34, 34, 48), body_color)
-	draw_circle(Vector2(0, -43), 13, Color("#f0c7a5"))
-	draw_rect(Rect2(-20, -55, 40, 5), Color("#263247"))
-	draw_rect(Rect2(-20, -55, 40.0 * clampf(health / max_health, 0.0, 1.0), 5), Color("#72e39a"))
+	elif role == "ranged":
+		body_color = Color("#69c8d8")
+	elif role == "support":
+		body_color = Color("#b38bea")
+	draw_rect(Rect2(-body_width / 2.0, -body_height + 14.0, body_width, body_height), body_color)
+	draw_circle(Vector2(0, -body_height - 1.0), 13 if role != "enemy" or variant != "boss" else 24, Color("#f0c7a5"))
+	draw_rect(Rect2(-body_width / 2.0, -body_height - 23.0, body_width, 5), Color("#263247"))
+	draw_rect(Rect2(-body_width / 2.0, -body_height - 23.0, body_width * clampf(health / max_health, 0.0, 1.0), 5), Color("#72e39a"))
