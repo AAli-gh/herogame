@@ -1,0 +1,49 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Export HeroGame for Android
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.5
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Import project resources
+        run: godot --headless --editor --path . --quit
+
+      - name: Export debug APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android Debug" build/HeroGame.apk
+          test -s build/HeroGame.apk
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeroGame-Android-APK
+          path: build/HeroGame.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK download release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-${{ github.run_number }}
+          name: HeroGame Android build ${{ github.run_number }}
+          body: |
+            Automated Android debug build of HeroGame.
+            Install the APK on an Android device to test the current prototype.
+            This is a development build, not a Play Store release.
+          files: build/HeroGame.apk
+          make_latest: true
