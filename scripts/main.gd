@@ -245,9 +245,6 @@ func _finish_defeat() -> void:
 	_disable_battle_buttons()
 
 func _disable_battle_buttons() -> void:
-	for node in hud.get_children():
-		if node is Button and node != null:
-			node.disabled = true
 	for button in summon_buttons:
 		button.disabled = true
 	if is_instance_valid(spell_button):
