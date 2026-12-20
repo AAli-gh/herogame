@@ -138,7 +138,7 @@ func _nearest_in_group(group_name: String) -> Node2D:
 	for candidate in get_tree().get_nodes_in_group(group_name):
 		if candidate == self or not is_instance_valid(candidate):
 			continue
-		if "health" in candidate and candidate.health <= 0.0:
+		if candidate is BattleActor and candidate.health <= 0.0:
 			continue
 		var distance := global_position.distance_to(candidate.global_position)
 		if distance < best_distance:

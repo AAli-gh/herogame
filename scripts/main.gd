@@ -34,6 +34,9 @@ var gold_label: Label
 var message_label: Label
 var spell_button: Button
 var pause_button: Button
+var spell_button_ref: Button
+var restart_button_ref: Button
+var summon_buttons: Array[Button] = []
 var start_overlay: ColorRect
 var pause_overlay: ColorRect
 var class_label: Label
@@ -245,8 +248,13 @@ func _disable_battle_buttons() -> void:
 	for node in hud.get_children():
 		if node is Button and node != null:
 			node.disabled = true
+	for button in summon_buttons:
+		button.disabled = true
+	if is_instance_valid(spell_button):
+		spell_button.disabled = true
 	if is_instance_valid(pause_button):
 		pause_button.disabled = true
+	get_tree().paused = true
 
 func _toggle_pause() -> void:
 	if game_over or not battle_started:
@@ -288,16 +296,19 @@ func _build_hud() -> void:
 
 	var guard_button := _make_button("GUARD  •  25", Vector2(-390, -112), Vector2(116, 72), Control.PRESET_BOTTOM_RIGHT)
 	guard_button.pressed.connect(func(): _summon_unit("guard", 25.0))
+	summon_buttons.append(guard_button)
 	var archer_button := _make_button("ARCHER  •  35", Vector2(-265, -112), Vector2(124, 72), Control.PRESET_BOTTOM_RIGHT)
 	archer_button.pressed.connect(func(): _summon_unit("ranged", 35.0))
+	summon_buttons.append(archer_button)
 	var mage_button := _make_button("MAGE  •  40", Vector2(-132, -112), Vector2(124, 72), Control.PRESET_BOTTOM_RIGHT)
 	mage_button.pressed.connect(func(): _summon_unit("support", 40.0))
+	summon_buttons.append(mage_button)
 	spell_button = _make_button("SPECIAL  •  30", Vector2(-132, -194), Vector2(124, 66), Control.PRESET_BOTTOM_RIGHT)
 	spell_button.pressed.connect(_cast_spell)
 	pause_button = _make_button("PAUSE", Vector2(-145, 18), Vector2(120, 52), Control.PRESET_TOP_RIGHT)
 	pause_button.pressed.connect(_toggle_pause)
-	var restart_button := _make_button("RESTART", Vector2(-275, 18), Vector2(120, 52), Control.PRESET_TOP_RIGHT)
-	restart_button.pressed.connect(_restart)
+	restart_button_ref = _make_button("RESTART", Vector2(-275, 18), Vector2(120, 52), Control.PRESET_TOP_RIGHT)
+	restart_button_ref.pressed.connect(_restart)
 
 	start_overlay = ColorRect.new()
 	start_overlay.color = Color(0.025, 0.05, 0.09, 0.96)
