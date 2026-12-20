@@ -3,6 +3,8 @@ class_name BattleActor
 
 signal died(team: String, role: String)
 
+const COMBAT_EFFECT = preload("res://scripts/combat_effect.gd")
+
 var team: String = "friendly"
 var role: String = "guard"
 var variant: String = ""
@@ -130,7 +132,26 @@ func _attack_target(delta: float) -> void:
 	if attack_clock <= 0.0:
 		attack_clock = attack_interval
 		if is_instance_valid(target) and target.has_method("take_damage"):
+			_spawn_attack_effect(target)
 			target.take_damage(attack_damage)
+
+func _spawn_attack_effect(victim: Node2D) -> void:
+	var kind := "slash"
+	var tint := Color("#f5d28a")
+	if role == "hero" and variant == "wizard":
+		kind = "projectile"
+		tint = Color("#b58cff")
+	elif role in ["ranged", "support"] or (role == "enemy" and variant == "ranger"):
+		kind = "projectile"
+		tint = Color("#75d9ed") if team == "friendly" else Color("#e88bbd")
+	elif role == "hero" and variant == "archer":
+		kind = "projectile"
+		tint = Color("#8ee7b0")
+	elif role == "enemy" and variant == "boss":
+		tint = Color("#ff7180")
+	var effect := COMBAT_EFFECT.new() as Node2D
+	get_tree().current_scene.add_child(effect)
+	effect.setup(global_position + Vector2(0, -28), victim.global_position + Vector2(0, -25), tint, kind)
 
 func _nearest_in_group(group_name: String) -> Node2D:
 	var nearest: Node2D

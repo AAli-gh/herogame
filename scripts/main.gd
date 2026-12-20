@@ -1,6 +1,7 @@
 extends Node2D
 
 const ACTOR_SCRIPT = preload("res://scripts/actor.gd")
+const COMBAT_EFFECT = preload("res://scripts/combat_effect.gd")
 const SAVE_PATH = "user://herogame_save.cfg"
 const MAX_WAVES = 5
 const MAX_STAGES = 10
@@ -97,6 +98,23 @@ func _draw() -> void:
 	draw_rect(Rect2(18, 405, 125, 35), Color("#91a4b9"))
 	draw_rect(Rect2(45, 480, 28, 110), Color("#34465d"))
 	draw_rect(Rect2(88, 470, 25, 25), Color("#34465d"))
+	# Castle masonry, gate, battlements and a visible faction banner.
+	for row in range(4):
+		for column in range(3):
+			draw_rect(Rect2(31 + column * 33, 448 + row * 34, 27, 25), Color("#8195a8"), false, 2.0)
+	draw_rect(Rect2(72, 510, 34, 80), Color("#26384c"))
+	draw_arc(Vector2(89, 510), 17, PI, TAU, 24, Color("#26384c"), 3.0)
+	draw_rect(Rect2(121, 370, 5, 65), Color("#d6e0e8"))
+	draw_colored_polygon(PackedVector2Array([Vector2(126, 372), Vector2(177, 386), Vector2(126, 402)]), Color("#d85e69"))
+	# Distant hills and a warm horizon give the battlefield more depth.
+	draw_colored_polygon(PackedVector2Array([Vector2(0, 410), Vector2(190, 335), Vector2(380, 410)]), Color("#203b4d"))
+	draw_colored_polygon(PackedVector2Array([Vector2(280, 420), Vector2(570, 315), Vector2(850, 420)]), Color("#1c3548"))
+	draw_colored_polygon(PackedVector2Array([Vector2(720, 425), Vector2(1000, 330), Vector2(1280, 420)]), Color("#203b4d"))
+	draw_circle(Vector2(1080, 145), 42.0, Color("#e7bd78", 0.20))
+	draw_circle(Vector2(1080, 145), 28.0, Color("#e7bd78", 0.65))
+	for i in range(24):
+		var grass_x := 18.0 + float(i) * 54.0
+		draw_line(Vector2(grass_x, 590), Vector2(grass_x - 5.0, 575.0 - float(i % 4) * 3.0), Color("#73936d"), 2.0)
 	draw_string(ThemeDB.fallback_font, Vector2(32, 390), "CASTLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 
 func _load_save() -> void:
@@ -215,6 +233,9 @@ func _cast_spell() -> void:
 			damage = 52.0
 			radius = 380.0
 	var center := hero_actor.global_position if is_instance_valid(hero_actor) else Vector2(245.0, 555.0)
+	var blast := COMBAT_EFFECT.new() as Node2D
+	get_tree().current_scene.add_child(blast)
+	blast.setup(center, center, Color("#b58cff") if hero_class == "wizard" else Color("#8ee7b0"), "blast", radius)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if is_instance_valid(enemy) and center.distance_to(enemy.global_position) <= radius:
 			enemy.take_damage(damage)
