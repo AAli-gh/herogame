@@ -62,28 +62,27 @@ func _process(delta: float) -> void:
 				var direction := signf(target.global_position.x - global_position.x)
 				position.x += direction * move_speed * delta
 			else:
-				attack_clock -= delta
-				if attack_clock <= 0.0:
-					attack_clock = attack_interval
-					if target.has_method("take_damage"):
-						target.take_damage(attack_damage)
+				_attack_target(delta)
 		elif team == "enemy":
 			position.x -= move_speed * delta
+
+	if role == "hero" and is_instance_valid(target):
+		if global_position.distance_to(target.global_position) <= attack_range:
+			_attack_target(delta)
 
 	if role == "enemy" and position.x <= 125.0 and not breached:
 		breached = true
 		get_tree().call_group("battle_controller", "damage_castle", 10.0)
 		queue_free()
 
-	if role == "hero" or role == "minion":
-		if is_instance_valid(target) and global_position.distance_to(target.global_position) <= attack_range:
-			attack_clock -= delta
-			if attack_clock <= 0.0:
-				attack_clock = attack_interval
-				if target.has_method("take_damage"):
-					target.take_damage(attack_damage)
-
 	queue_redraw()
+
+func _attack_target(delta: float) -> void:
+	attack_clock -= delta
+	if attack_clock <= 0.0:
+		attack_clock = attack_interval
+		if is_instance_valid(target) and target.has_method("take_damage"):
+			target.take_damage(attack_damage)
 
 func _nearest_in_group(group_name: String) -> Node2D:
 	var nearest: Node2D
