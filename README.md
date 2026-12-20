@@ -1,33 +1,31 @@
 # HeroGame
 
-A 2D side-view fantasy castle-defense action strategy game.
+A 2D fantasy hero-and-castle defense game built with **Godot 4**, targeting **Android**.
 
-## Project status
+## Current milestone: first playable prototype
+The repository now includes a minimal playable battle slice:
+- Landscape side-view battlefield.
+- Direct hero movement (touch buttons and keyboard).
+- Automatic hero attacks and autonomous unit combat.
+- Enemy waves, summonable friendly minions and an energy economy.
+- Castle health, defeat state and restart.
 
-**Phase:** Game Design Document (GDD) foundation  
-**Repository:** [AAli-gh/herogame](https://github.com/AAli-gh/herogame)  
-**Design source:** The approved project brief supplied by the project owner.
+The current visuals are procedural placeholders. This is a gameplay prototype, not the finished art/UI build.
 
-## Core identity
+## Open in Godot
+1. Install Godot 4.x.
+2. Clone or download this repository.
+3. In Godot Project Manager, choose **Import** and select the repository's `project.godot`.
+4. Run the project (F6/F5; main scene is configured).
 
-The player directly controls exactly one selected hero (Archer, Wizard, or Knight) on a horizontal battlefield. The player's summoned army and the enemy army fight autonomously while the player actively moves, attacks, casts class-specific spells, and manages summons. The friendly castle is on the left; enemies enter from the right.
+## Project structure
+- `project.godot` — project and Android-oriented display configuration.
+- `scenes/main.tscn` — battle scene.
+- `scripts/main.gd` — battle controller and HUD.
+- `scripts/actor.gd` — hero, minion and enemy behavior.
+- `docs/PROJECT-BRIEF.md` — approved game direction.
+- `docs/01-core-gameplay.md` — core gameplay specification.
+- `docs/02-godot-architecture.md` — implementation architecture and prototype limits.
 
-This is an active hero-and-army battle game, **not** a passive or conventional tower-defense game.
-
-## Design rules
-
-- Preserve approved core mechanics. New mechanics are proposals until explicitly approved.
-- Keep Campaign and Survival as separate modes.
-- All unlocked units of the selected hero's army remain available in the in-battle summon panel (ALL selection model).
-- The three heroes share the same campaign and enemy army, but have distinct armies, spells, and progression.
-- Do not add defensive towers or independent siege structures to the castle under the current castle model.
-- Treat numeric values in the brief as prototype starting points, not final balance.
-
-## Documentation
-
-- [Core gameplay, controls, combat AI, and summon system](docs/01-core-gameplay.md)
-- [Project brief and approved design baseline](docs/PROJECT-BRIEF.md)
-
-## Current milestone
-
-Turn the approved concept into a production-usable, engine-agnostic GDD. The first milestone specifies the battlefield combat loop, mobile controls/UI, autonomous unit behavior, and army summon management. Engine selection and implementation details remain explicit decisions rather than hidden assumptions.
+## Important
+The prototype uses temporary tuning values and placeholder graphics. The first goal is to validate the combat loop on Android before expanding to the three hero classes, dedicated armies, campaign and survival modes.
