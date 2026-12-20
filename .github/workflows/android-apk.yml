@@ -23,7 +23,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends openjdk-17-jdk-headless unzip wget fontconfig
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
           sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
           mkdir -p "$HOME/.local/share/godot/export_templates/4.5.stable"
